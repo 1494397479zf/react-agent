@@ -30,3 +30,6 @@ Thumbs.db
 
 # 演示运行产生的文件
 notes/
+
+# 工作日报：仅本地保存，不上传
+docs/daily/
