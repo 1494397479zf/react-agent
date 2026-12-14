@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "react-agent"
+version = "0.1.0"
+description = "手搓的 ReAct Agent Harness：统一 LLM 接入层 + ReAct 主循环"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.40",
+    "pydantic>=2.6",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+react-agent = "react_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

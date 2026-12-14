@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 环境与密钥（绝不提交）
+.env
+*.env
+!*.env.example
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# Claude Code 本地配置（含个人插件与可能的密钥，绝不提交）
+.claude/
+
+# 演示运行产生的文件
+notes/
