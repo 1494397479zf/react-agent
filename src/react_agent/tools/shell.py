@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -23,6 +25,48 @@ _DEFAULT_TIMEOUT = 120
 _MAX_TIMEOUT = 600
 
 
+def _find_bash() -> str | None:
+    """找到要用的 bash 解释器，优先 Git for Windows 自带的 bash。
+
+    为什么要优先 Git Bash：Windows 上 ``shutil.which("bash")`` 可能先找到
+    ``C:\\Windows\\System32\\bash.exe``（WSL 的启动器）。WSL 启动时会向输出里
+    打印自己的中文提示（UTF-16 编码），既会造成乱码，路径也变成 ``/mnt/e/...``。
+    Git Bash 没有这些问题，工作目录就是正常的 Windows 路径。
+    """
+    if os.name == "nt":
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        candidates = [
+            Path(program_files) / "Git" / "bin" / "bash.exe",
+            Path(program_files) / "Git" / "usr" / "bin" / "bash.exe",
+        ]
+        if local_app_data:
+            candidates.append(Path(local_app_data) / "Programs" / "Git" / "bin" / "bash.exe")
+        for candidate in candidates:
+            if candidate.exists():
+                return str(candidate)
+    found = shutil.which("bash")
+    return found
+
+
+def _decode_output(data: bytes) -> str:
+    """把命令输出字节解码成文本，兼容 UTF-8 / GBK / UTF-16。"""
+    if not data:
+        return ""
+    # 出现 NUL 字节基本可以断定是 UTF-16（Windows 原生程序常用）
+    if b"\x00" in data[:200]:
+        try:
+            return data.decode("utf-16-le")
+        except UnicodeDecodeError:
+            pass
+    for encoding in ("utf-8", "gbk"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
 class BashParams(BaseModel):
     """bash 工具的参数。"""
 
@@ -32,7 +76,7 @@ class BashParams(BaseModel):
 
 async def _run_command(command: str, timeout: int) -> dict[str, Any]:
     """执行命令并收集输出。优先 bash，其次系统默认 shell。"""
-    bash = shutil.which("bash")
+    bash = _find_bash()
     if bash:
         process = await asyncio.create_subprocess_exec(
             bash, "-c", command,
@@ -53,15 +97,7 @@ async def _run_command(command: str, timeout: int) -> dict[str, Any]:
         await process.wait()
         raise TimeoutError(f"命令超时（超过 {timeout} 秒）")
 
-    # 编码兼容：先试 UTF-8，失败再试 GBK（Windows 中文控制台常用 GBK）
-    for encoding in ("utf-8", "gbk"):
-        try:
-            output = stdout.decode(encoding)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        output = stdout.decode("utf-8", errors="replace")
+    output = _decode_output(stdout)
 
     return {"output": output, "exit_code": process.returncode or 0}
 
