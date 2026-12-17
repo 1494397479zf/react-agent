@@ -33,3 +33,6 @@ notes/
 
 # 工作日报：仅本地保存，不上传
 docs/daily/
+
+# workflow checkpoint 文件
+.checkpoints/

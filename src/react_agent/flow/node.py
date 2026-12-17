@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import datetime
 from typing import Any
+
+from .checkpoint import CheckpointStore
 
 # 一个节点的执行结果：(下一步的 action, 传给下一个节点的数据)
 NodeOutput = tuple[str, Any]
@@ -70,18 +73,123 @@ class Node:
 
 
 class Flow:
-    """编排器：从起始节点开始，按 action 依次执行节点。"""
+    """编排器：从起始节点开始，按 action 依次执行节点。
 
-    def __init__(self, start: Node | None = None) -> None:
+    可选 checkpoint 支持：``run(payload, checkpoint="任务id")`` 会在每个节点执行完后
+    保存进度到 JSON 文件；中断后用 ``resume("任务id")`` 从断点继续。
+    """
+
+    def __init__(self, start: Node | None = None, store: CheckpointStore | None = None) -> None:
         self.start = start
+        # checkpoint 的存储位置（默认 .checkpoints/ 目录）
+        self.store = store or CheckpointStore()
 
-    async def run(self, payload: Any = None) -> NodeOutput:
-        """运行整个流程，返回 (最后一个 action, 最后一个节点输出的数据)。"""
-        current = self.start
-        last_action = "default"
+    def _node_map(self) -> dict[str, Node]:
+        """遍历 Flow 的所有节点，建立「节点名 → 节点」映射。
+
+        使用 checkpoint 时必须靠名字找回断点节点，所以要求节点名唯一。
+        """
+        mapping: dict[str, Node] = {}
+        seen: set[int] = set()
+        stack: list[Node] = [self.start] if self.start is not None else []
+        while stack:
+            node = stack.pop()
+            if id(node) in seen:
+                continue
+            seen.add(id(node))
+            if node.name in mapping and mapping[node.name] is not node:
+                raise ValueError(f"使用 checkpoint 时节点名必须唯一，发现重名节点: {node.name!r}")
+            mapping[node.name] = node
+            stack.extend(node.successors.values())
+        return mapping
+
+    def _save(
+        self, run_id: str, status: str, next_node: str | None,
+        last_action: str, payload: Any, steps: int,
+    ) -> None:
+        """写一条 checkpoint 记录。"""
+        self.store.save(run_id, {
+            "run_id": run_id,
+            "status": status,             # running / done / failed
+            "next_node": next_node,       # 下一个要执行的节点名；None 表示流程已结束
+            "last_action": last_action,
+            "payload": payload,
+            "steps": steps,
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+        })
+
+    async def _loop(
+        self,
+        current: Node | None,
+        payload: Any,
+        last_action: str,
+        steps: int,
+        run_id: str | None,
+    ) -> NodeOutput:
+        """核心执行循环；run_id 不为空时，每执行完一个节点就保存 checkpoint。"""
         while current is not None:
-            # 执行当前节点，得到「下一步走哪条边」和「传给下一步的数据」
-            last_action, payload = await current._exec(payload)
-            # 沿着 action 找下一个节点；找不到就说明流程结束
-            current = current.successors.get(last_action)
+            try:
+                # 执行当前节点，得到「下一步走哪条边」和「传给下一步的数据」
+                last_action, payload = await current._exec(payload)
+            except Exception:
+                # 节点失败：记录下「要从这个节点重新开始」，然后继续往上抛异常。
+                # 此时 payload 还是进入该节点前的输入（await 没返回，没有重新赋值）。
+                if run_id is not None:
+                    self._save(run_id, "failed", current.name, last_action, payload, steps)
+                raise
+
+            steps += 1
+            next_node = current.successors.get(last_action)   # 找不到后继 → 流程结束
+
+            if run_id is not None:
+                if next_node is None:
+                    self._save(run_id, "done", None, last_action, payload, steps)
+                else:
+                    self._save(run_id, "running", next_node.name, last_action, payload, steps)
+
+            current = next_node
         return last_action, payload
+
+    async def run(self, payload: Any = None, checkpoint: str | None = None) -> NodeOutput:
+        """运行整个流程，返回 (最后一个 action, 最后一个节点输出的数据)。
+
+        ``checkpoint`` 给一个任务 id 时，每个节点执行完都会保存进度；
+        下次可用 ``resume(任务id)`` 继续。
+        """
+        if checkpoint is None:
+            return await self._loop(self.start, payload, "default", 0, None)
+
+        # 先校验节点名唯一（重名会在恢复时找不到正确节点）
+        self._node_map()
+
+        if self.start is None:
+            self._save(checkpoint, "done", None, "default", payload, 0)
+            return "default", payload
+
+        # 保存初始记录（还没执行任何节点）
+        self._save(checkpoint, "running", self.start.name, "default", payload, 0)
+        return await self._loop(self.start, payload, "default", 0, checkpoint)
+
+    async def resume(self, run_id: str) -> NodeOutput:
+        """从 checkpoint 继续运行：从上次保存的 next_node 接着跑。"""
+        record = self.store.load(run_id)
+        if record is None:
+            raise ValueError(f"找不到断点记录: {run_id!r}")
+
+        # 已经跑完的流程：直接返回最后的结果，不重复执行节点
+        if record.get("status") == "done" or record.get("next_node") is None:
+            return record.get("last_action", "default"), record.get("payload")
+
+        node_map = self._node_map()
+        next_name = record["next_node"]
+        node = node_map.get(next_name)
+        if node is None:
+            raise ValueError(f"断点记录中的节点 {next_name!r} 在当前 Flow 中不存在")
+
+        return await self._loop(
+            node,
+            record.get("payload"),
+            record.get("last_action", "default"),
+            int(record.get("steps", 0)),
+            run_id,
+        )
