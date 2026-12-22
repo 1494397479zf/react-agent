@@ -156,11 +156,10 @@ async def run_loop(
             break
 
         # ============ 第 4 步：有工具调用 → 执行并回填 ============
-        if resp.should_execute_tools():
-            # 若 finish_reason == "length"，说明响应被 token 上限截断，
-            # 工具参数可能残缺，一律判失败、不执行
-            truncated = resp.finish_reason == "length"
-
+        # 若 finish_reason == "length"，说明响应被 token 上限截断，工具参数可能残缺：
+        # 仍要走统一处理流程，但把这一批工具调用全部判失败、不执行，让模型重发。
+        truncated = resp.finish_reason == "length"
+        if resp.tool_calls and (truncated or resp.should_execute_tools()):
             tool_results = await _execute_tool_calls(
                 assistant=assistant,
                 tool_calls=resp.tool_calls,
