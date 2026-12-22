@@ -51,6 +51,7 @@ DEMOS: list[DemoSpec] = [
     DemoSpec("memory-ask", "记忆演示 2/2：回忆", "新进程加载历史 + recall 读取长期记忆后回答"),
     DemoSpec("memory-clear", "清空演示记忆", "删除 .memory/demo 目录（不调用 API）", needs_api=False),
     DemoSpec("checkpoint", "断点续跑", "n2 失败后 resume 从断点继续，已成功节点不重跑", needs_api=False),
+    DemoSpec("goal", "目标驱动 Hook（GoalHook）", "围绕目标持续运行，goal_complete / 检查器判定完成后结束"),
 ]
 DEMO_BY_NAME: dict[str, DemoSpec] = {d.name: d for d in DEMOS}
 
@@ -105,6 +106,8 @@ async def _dispatch(name: str, args: list[str]) -> None:
         await _run_example_main("context_demo.py")
     elif name == "checkpoint":
         await _run_example_main("checkpoint_demo.py")
+    elif name == "goal":
+        await _run_example_main("goal_demo.py")
     elif name == "memory-remember":
         module = _load_example("memory_demo.py")
         await module.run(module.REMEMBER_TASK)
