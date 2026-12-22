@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 react-agent = "react_agent.cli:main"
+react-agent-demo = "react_agent.demo_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -15,7 +15,7 @@ import sys
 from dotenv import load_dotenv
 
 from .agent.agent import Agent
-from .agent.events import MessageUpdate, ToolExecutionEnd, ToolExecutionStart, TurnEnd, TurnStart
+from .agent.events import ContextTrimmed, MessageUpdate, ToolExecutionEnd, ToolExecutionStart, TurnEnd, TurnStart
 from .llm.factory import get_provider
 from .tools import bash, edit, read, write
 
@@ -50,6 +50,9 @@ class TraceRenderer:
                 self._content_len = len(content)
         elif isinstance(event, ToolExecutionStart):
             print(f"\n\n  🔧 调用工具: {event.tool_name}({event.args})")
+        elif isinstance(event, ContextTrimmed):
+            print(f"\n\n  ✂️ 上下文裁剪: {event.messages_before} -> {event.messages_after} 条消息"
+                  f"（估算 token {event.tokens_before} -> {event.tokens_after}）")
         elif isinstance(event, ToolExecutionEnd):
             mark = "✗" if event.is_error else "✓"
             print(f"\n  {mark} 工具结果: {event.result.content[:200]}")
@@ -79,6 +82,19 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass  # 某些环境下 stdout 不可重配，忽略即可
+
+    # 支持 `python -m react_agent demo ...` 进入统一演示 CLI
+    argv = sys.argv[1:]
+    if argv and argv[0] == "demo":
+        from .demo_cli import main as demo_main
+        demo_main(argv[1:])
+        return
+
+    # 支持 `python -m react_agent chat` 进入交互式对话
+    if argv and argv[0] == "chat":
+        from .chat import main as chat_main
+        chat_main(argv[1:])
+        return
 
     load_dotenv()  # 从项目根目录的 .env 读取 DEEPSEEK_API_KEY 等
 
