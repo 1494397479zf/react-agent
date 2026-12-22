@@ -36,3 +36,15 @@ docs/daily/
 
 # workflow checkpoint 文件
 .checkpoints/
+
+# 记忆文件（对话记忆 / 长期记忆）
+.memory/
+
+# 文件规划系统的本地规划文件（不提交）
+/task_plan.md
+/findings.md
+/progress.md
+
+# 答辩 PPT 模板与产出（不提交）
+/附件6*.pptx
+*.pptx

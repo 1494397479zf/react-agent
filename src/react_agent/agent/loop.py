@@ -19,8 +19,15 @@ import time
 from typing import Any, Awaitable, Callable
 
 from ..llm.base import LLMProvider
+from .context import (
+    compact_messages,
+    estimate_context_tokens,
+    estimate_messages_tokens,
+    trim_messages,
+)
 from .events import (
     AgentEnd,
+    ContextTrimmed,
     MessageEnd,
     MessageStart,
     MessageUpdate,
@@ -54,6 +61,10 @@ async def run_loop(
     temperature: float = 0.7,
     max_tokens: int = 4096,
     max_steps: int = 20,
+    max_context_tokens: int | None = None,
+    reserve_tokens: int | None = None,
+    keep_recent: int = 4,
+    summarize_context: bool = True,
     before_tool_call: Callable[..., Awaitable[BeforeToolCallResult | None] | None] | None = None,
     after_tool_call: Callable[..., Awaitable[AfterToolCallResult | None] | None] | None = None,
     finish_turn: Callable[..., Awaitable[str | None] | None] | None = None,
@@ -70,8 +81,40 @@ async def run_loop(
 
     for _ in range(max_steps):
         # ============ 第 1 步：组装本轮请求 ============
+        # 若设了上下文上限：估算 token，超预算就压缩上下文
+        # - 默认用「摘要压缩」：旧消息压成摘要留在历史里（替换掉原消息）
+        # - 摘要失败或关闭 summarization 时退回纯裁剪（只影响发给模型的副本）
+        request_messages = messages
+        if max_context_tokens:
+            # 给模型输出预留空间，剩余部分才是历史上下文可用的预算
+            reserve = reserve_tokens if reserve_tokens is not None else max_tokens
+            budget = max(1, max_context_tokens - reserve)
+            tokens_before = estimate_context_tokens(messages)
+            if tokens_before > budget:
+                count_before = len(messages)
+                if summarize_context:
+                    try:
+                        compacted = await compact_messages(
+                            provider, messages, budget, keep_recent=keep_recent,
+                        )
+                        # 就地替换历史：摘要消息留在 messages 里，下次不会重复摘要
+                        messages[:] = compacted
+                        request_messages = messages
+                    except Exception:
+                        # 摘要失败（比如模型报错）不能影响主流程 → 退回纯裁剪
+                        request_messages = trim_messages(messages, budget, keep_recent=keep_recent)
+                else:
+                    request_messages = trim_messages(messages, budget, keep_recent=keep_recent)
+                await emit(ContextTrimmed(
+                    removed_messages=count_before - len(request_messages),
+                    messages_before=count_before,
+                    messages_after=len(request_messages),
+                    tokens_before=tokens_before,
+                    tokens_after=estimate_messages_tokens(request_messages),
+                ))
+
         # 把内部 Message 转成 OpenAI 字典；工具转成 function 列表
-        llm_messages = [m.to_llm_message() for m in messages]
+        llm_messages = [m.to_llm_message() for m in request_messages]
         tool_schemas = _build_tool_schemas(tools)
 
         # ============ 第 2 步：流式请求模型 ============

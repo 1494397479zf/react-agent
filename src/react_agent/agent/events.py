@@ -78,9 +78,20 @@ class ToolExecutionEnd:
     duration_ms: float | None = None
 
 
+@dataclass
+class ContextTrimmed:
+    """上下文超出预算、被裁剪掉了一部分旧消息。"""
+
+    removed_messages: int      # 裁掉了多少条消息
+    messages_before: int       # 裁剪前消息总数
+    messages_after: int        # 裁剪后消息总数
+    tokens_before: int         # 裁剪前估算 token
+    tokens_after: int          # 裁剪后估算 token
+
+
 # 所有事件类型的联合（供类型标注用）
 AgentEvent = (
     AgentStart | AgentEnd | TurnStart | TurnEnd
     | MessageStart | MessageUpdate | MessageEnd
-    | ToolExecutionStart | ToolExecutionEnd
+    | ToolExecutionStart | ToolExecutionEnd | ContextTrimmed
 )
