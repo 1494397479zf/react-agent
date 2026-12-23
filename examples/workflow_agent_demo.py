@@ -1,4 +1,4 @@
-"""workflow 编排演示（进阶）：Agent 写文件 → 校验分支 → 模型总结。
+"""workflow 编排演示：Agent 写文件 → 校验分支 → 模型总结。
 
 展示编排层把三种能力串成一条流程：
 1. AgentNode ：跑一次完整 ReAct 循环（读 purpose.md，写 notes/topic.txt）

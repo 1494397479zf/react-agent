@@ -295,7 +295,17 @@ class OpenAICompatProvider(LLMProvider):
         if not usage:
             return None
         u = _to_dict(usage)
-        cache_read = _nested_int(u, ("prompt_tokens_details", "cached_tokens"))
+        # 缓存命中字段各家位置不同：OpenAI 在 prompt_tokens_details.cached_tokens，
+        # DeepSeek 在顶层 prompt_cache_hit_tokens，有的在顶层 cached_tokens
+        cache_read = None
+        for path in (
+            ("prompt_tokens_details", "cached_tokens"),
+            ("prompt_cache_hit_tokens",),
+            ("cached_tokens",),
+        ):
+            cache_read = _nested_int(u, path)
+            if cache_read is not None:
+                break
         total = u.get("total_tokens")
         return Usage(
             input_tokens=int(u.get("prompt_tokens") or 0),
