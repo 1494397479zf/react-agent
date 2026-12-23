@@ -48,3 +48,15 @@ docs/daily/
 # 答辩 PPT 模板与产出（不提交）
 /附件6*.pptx
 *.pptx
+
+# 答辩 PPT 相关文档与个人计划文档（仅本地保存，不提交）
+docs/presentation-outline.md
+docs/ppt-content.md
+docs/ppt-handoff.md
+docs/plan.md
+docs/todo.md
+docs/context-memory-summary.md
+docs/architecture.svg
+docs/architecture.png
+scripts/build_ppt.py
+scripts/build_arch_svg.py
