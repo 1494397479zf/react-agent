@@ -55,13 +55,3 @@ python -m react_agent demo run memory-ask        # 记忆演示 2/2
 python -m react_agent demo run goal              # 目标驱动 Hook（goal_complete）
 ```
 
-## 文档
-
-- [docs/design.md](docs/design.md) — 总体设计
-- [docs/workflow-survey.md](docs/workflow-survey.md) — workflow 编排设计调研
-- [docs/parallel-design.md](docs/parallel-design.md) — 并行节点设计
-- [docs/checkpoint-design.md](docs/checkpoint-design.md) — Flow 断点续跑设计
-- [docs/context-memory-summary.md](docs/context-memory-summary.md) — 上下文管理与记忆分层算法总结
-- [docs/hooks-design.md](docs/hooks-design.md) — Hooks 机制与预设 Hook 设计
-- [docs/plan.md](docs/plan.md) — 十日工作规划
-- [docs/todo.md](docs/todo.md) — 待做清单
